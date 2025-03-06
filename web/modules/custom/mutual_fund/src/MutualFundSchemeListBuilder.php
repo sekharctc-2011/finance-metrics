@@ -17,7 +17,8 @@ final class MutualFundSchemeListBuilder extends EntityListBuilder {
    */
   public function buildHeader(): array {
     $header['id'] = $this->t('ID');
-    $header['label'] = $this->t('Label');
+    $header['scheme_code'] = $this->t('Scheme code');
+    $header['scheme_name'] = $this->t('Scheme name');
     $header['status'] = $this->t('Status');
     $header['uid'] = $this->t('Author');
     $header['created'] = $this->t('Created');
@@ -31,7 +32,8 @@ final class MutualFundSchemeListBuilder extends EntityListBuilder {
   public function buildRow(EntityInterface $entity): array {
     /** @var \Drupal\mutual_fund\MutualFundSchemeInterface $entity */
     $row['id'] = $entity->id();
-    $row['label'] = $entity->toLink();
+    $row['scheme_code'] = $entity->get('scheme_code')->value;
+    $row['scheme_name'] = $entity->toLink();
     $row['status'] = $entity->get('status')->value ? $this->t('Enabled') : $this->t('Disabled');
     $username_options = [
       'label' => 'hidden',

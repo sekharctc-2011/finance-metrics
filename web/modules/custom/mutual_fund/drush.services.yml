@@ -1,6 +1,6 @@
 services:
-  mutual_fund.commands:
+  mutual_fund.commands.mutual_fund_scheme_fetch:
     class: \Drupal\mutual_fund\Commands\MutualFundSchemeFetchCommands
+    arguments: ['@http_client', '@entity_type.manager', '@logger.factory']
     tags:
       - { name: drush.command }
-    arguments: ['@entity_type.manager', '@logger.factory']
