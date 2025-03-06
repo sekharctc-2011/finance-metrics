@@ -1,0 +1,10 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - mutual_fund
+id: mutual_fund_nav_save_action
+label: 'Save mutual fund navs'
+type: mutual_fund_nav
+plugin: entity:save_action:mutual_fund_nav
+configuration: {  }

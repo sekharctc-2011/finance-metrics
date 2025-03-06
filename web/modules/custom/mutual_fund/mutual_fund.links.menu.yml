@@ -1,0 +1,17 @@
+entity.mutual_fund_house.collection:
+  title: 'Fund Houses'
+  description: 'List of fund houses.'
+  route_name: entity.mutual_fund_house.collection
+  parent: system.admin_content
+
+entity.mutual_fund_scheme.collection:
+  title: 'Mutual fund schemes'
+  description: 'List of mutual fund schemes.'
+  route_name: entity.mutual_fund_scheme.collection
+  parent: system.admin_content
+
+entity.mutual_fund_nav.collection:
+  title: 'Mutual Fund NAVs'
+  description: 'List of mutual fund navs.'
+  route_name: entity.mutual_fund_nav.collection
+  parent: system.admin_content

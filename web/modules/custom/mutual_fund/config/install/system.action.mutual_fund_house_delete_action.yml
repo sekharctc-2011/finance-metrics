@@ -1,0 +1,10 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - mutual_fund
+id: mutual_fund_house_delete_action
+label: 'Delete fund houses'
+type: mutual_fund_house
+plugin: entity:delete_action:mutual_fund_house
+configuration: {  }

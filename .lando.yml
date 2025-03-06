@@ -1,0 +1,12 @@
+name: finance-metrics
+recipe: drupal10
+config:
+  php: '8.2'
+  xdebug: true
+  webroot: web
+services:
+  pma:
+    type: phpmyadmin
+  appserver:
+    config:
+      php: php.ini

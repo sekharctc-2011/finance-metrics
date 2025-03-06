@@ -1,0 +1,35 @@
+administer mutual_fund_house:
+  title: 'Administer fund houses'
+  restrict access: true
+view mutual_fund_house:
+  title: 'View fund house'
+edit mutual_fund_house:
+  title: 'Edit fund house'
+delete mutual_fund_house:
+  title: 'Delete fund house'
+create mutual_fund_house:
+  title: 'Create fund house'
+
+administer mutual_fund_scheme:
+  title: 'Administer mutual fund schemes'
+  restrict access: true
+view mutual_fund_scheme:
+  title: 'View mutual fund scheme'
+edit mutual_fund_scheme:
+  title: 'Edit mutual fund scheme'
+delete mutual_fund_scheme:
+  title: 'Delete mutual fund scheme'
+create mutual_fund_scheme:
+  title: 'Create mutual fund scheme'
+
+administer mutual_fund_nav:
+  title: 'Administer mutual fund navs'
+  restrict access: true
+view mutual_fund_nav:
+  title: 'View mutual fund nav'
+edit mutual_fund_nav:
+  title: 'Edit mutual fund nav'
+delete mutual_fund_nav:
+  title: 'Delete mutual fund nav'
+create mutual_fund_nav:
+  title: 'Create mutual fund nav'

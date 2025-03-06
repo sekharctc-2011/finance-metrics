@@ -1,0 +1,6 @@
+services:
+  mutual_fund.commands:
+    class: \Drupal\mutual_fund\Commands\MutualFundSchemeFetchCommands
+    tags:
+      - { name: drush.command }
+    arguments: ['@entity_type.manager', '@logger.factory']
