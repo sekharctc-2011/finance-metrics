@@ -1,0 +1,7 @@
+amfi_import.batch_run:
+  path: '/amfi-import/batch-run'
+  defaults:
+    _title: 'Run AMFI Import'
+    _controller: '\Drupal\amfi_import\Controller\AmfiImportController::runImport'
+  requirements:
+    _permission: 'administer site configuration'

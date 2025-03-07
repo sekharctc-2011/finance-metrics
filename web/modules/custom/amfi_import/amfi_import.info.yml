@@ -1,0 +1,5 @@
+name: 'AMFI Import'
+type: module
+description: 'Imports mutual fund schemes from AMFI into Drupal.'
+package: Custom
+core_version_requirement: ^10 || ^11

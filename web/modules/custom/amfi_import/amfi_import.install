@@ -1,0 +1,67 @@
+<?php
+
+/**
+ * @file
+ * Install, update and uninstall functions for the AMFI Import module.
+ */
+use Drupal\Core\Database\Database;
+
+/**
+ * Implements hook_schema().
+ */
+function amfi_import_schema() {
+  $schema['amfi_fund_houses'] = [
+    'description' => 'Stores mutual fund house details.',
+    'fields' => [
+      'fund_house' => [
+        'description' => 'Mutual Fund House Name',
+        'type' => 'varchar',
+        'length' => 255,
+        'not null' => TRUE,
+      ],
+    ],
+    'primary key' => ['fund_house'],
+  ];
+
+  $schema['amfi_schemes'] = [
+    'description' => 'Stores mutual fund scheme data from AMFI.',
+    'fields' => [
+      'scheme_code' => [
+        'description' => 'Unique Scheme Code',
+        'type' => 'int',
+        'not null' => TRUE,
+        'unsigned' => TRUE,
+      ],
+      'scheme_name' => [
+        'description' => 'Mutual Fund Scheme Name',
+        'type' => 'varchar',
+        'length' => 255,
+        'not null' => TRUE,
+      ],
+      'fund_house' => [
+        'description' => 'Mutual Fund House Name',
+        'type' => 'varchar',
+        'length' => 255,
+        'not null' => TRUE,
+      ],
+      'nav' => [
+        'description' => 'Net Asset Value',
+        'type' => 'numeric',
+        'precision' => 14, // increase total digits
+        'scale' => 7,      // keep 4 digits after decimal
+        'not null' => FALSE,
+      ],
+      'updated' => [
+        'description' => 'Last Updated Timestamp',
+        'type' => 'int',
+        'not null' => TRUE,
+      ],
+    ],
+    'primary key' => ['scheme_code'],
+    'indexes' => [
+      'fund_house' => ['fund_house'],
+    ],
+  ];
+
+  return $schema;
+}

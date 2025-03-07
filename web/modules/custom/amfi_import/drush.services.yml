@@ -1,0 +1,6 @@
+services:
+  amfi_import.commands:
+    class: Drupal\amfi_import\Commands\AmfiImportCommands
+    arguments: ['@database', '@logger.factory']
+    tags:
+      - { name: drush.command }

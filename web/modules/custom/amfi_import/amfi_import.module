@@ -1,0 +1,106 @@
+<?php
+
+/**
+ * @file
+ * Primary module hooks for AMFI Import module.
+ */
+
+use Drupal\Core\Batch\BatchBuilder;
+
+/**
+ * Starts the AMFI import batch process.
+ */
+function amfi_import_start_batch()
+{
+  $url = 'https://www.amfiindia.com/spages/NAVAll.txt';
+  $data = @file_get_contents($url);
+
+  if (!$data) {
+    \Drupal::logger('amfi_import')->error('Failed to fetch NAVAll.txt from AMFI.');
+    return;
+  }
+
+  $lines = explode("\n", $data);
+  $current_fund_house = '';
+  $records = [];
+
+  foreach ($lines as $line) {
+    $parts = explode(';', $line);
+
+    if (count($parts) === 1 && trim($line)) {
+      $current_fund_house = trim($line);
+    } elseif (count($parts) >= 5 && is_numeric($parts[0])) {
+      $records[] = [
+        'scheme_code' => (int)$parts[0],
+        'scheme_name' => trim($parts[3]),
+        'nav' => is_numeric($parts[4]) ? (float)$parts[4] : NULL,
+        'date' => trim($parts[5]),
+        'fund_house' => $current_fund_house,
+      ];
+    }
+  }
+
+  $chunks = array_chunk($records, 100); // Adjust as needed
+
+  $batch = (new BatchBuilder())
+    ->setTitle(t('Importing AMFI Scheme Data'))
+    ->setInitMessage(t('Starting import...'))
+    ->setProgressMessage(t('Processing @current of @total schemes'))
+    ->setErrorMessage(t('The AMFI import has encountered an error.'))
+    ->setFinishCallback('amfi_import_batch_finished');
+
+  foreach ($chunks as $chunk) {
+    $batch->addOperation('amfi_import_process_chunk', [$chunk]);
+  }
+
+  batch_set($batch->toArray());
+}
+
+/**
+ * Processes a chunk of AMFI scheme data.
+ */
+function amfi_import_process_chunk(array $chunk, array &$context) {
+  $database = \Drupal::database();
+  $logger = \Drupal::logger('amfi_import');
+  $processed = 0;
+
+  foreach ($chunk as $row) {
+    try {
+      $timestamp = strtotime($row['date']) ?: time();
+
+      $database->merge('amfi_schemes')
+        ->key(['scheme_code' => $row['scheme_code']])
+        ->fields([
+          'scheme_name' => $row['scheme_name'],
+          'fund_house' => $row['fund_house'],
+          'nav' => $row['nav'],
+          'updated' => $timestamp,
+        ])
+        ->execute();
+
+      $processed++;
+    }
+    catch (\Exception $e) {
+      // Log the error but continue processing the rest
+      $logger->error('Error importing scheme @code: @message', [
+        '@code' => $row['scheme_code'],
+        '@message' => $e->getMessage(),
+      ]);
+    }
+  }
+
+  $context['message'] = t('Processed @count schemes (with errors logged if any).', ['@count' => $processed]);
+}
+
+
+/**
+ * Finish callback for the batch process.
+ */
+function amfi_import_batch_finished($success, $results, $operations)
+{
+  if ($success) {
+    \Drupal::messenger()->addMessage(t('AMFI import completed successfully.'));
+  } else {
+    \Drupal::messenger()->addMessage(t('AMFI import encountered errors.'), 'error');
+  }
+}

@@ -23,7 +23,8 @@
         "drupal/core-recommended": "^10.4",
         "drupal/pathauto": "^1.13",
         "drupal/queue_ui": "^3.2",
-        "drush/drush": "^12.5"
+        "drush/drush": "^12.5",
+        "ramsey/uuid": "^4.7"
     },
     "conflict": {
         "drupal/drupal": "*"
