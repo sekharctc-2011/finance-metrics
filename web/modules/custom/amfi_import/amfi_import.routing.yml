@@ -5,3 +5,11 @@ amfi_import.batch_run:
     _controller: '\Drupal\amfi_import\Controller\AmfiImportController::runImport'
   requirements:
     _permission: 'administer site configuration'
+
+amfi_import.historical_nav:
+  path: '/admin/amfi/import/historical-nav'
+  defaults:
+    _controller: '\Drupal\amfi_import\Controller\AmfiImportController::importHistoricalNav'
+    _title: 'Import Historical NAV'
+  requirements:
+    _permission: 'administer site configuration'

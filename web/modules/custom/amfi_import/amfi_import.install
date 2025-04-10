@@ -63,5 +63,54 @@ function amfi_import_schema() {
     ],
   ];
 
+  $schema['amfi_scheme_navs'] = [
+    'description' => 'Stores individual NAV records per scheme and date.',
+    'fields' => [
+      'id' => [
+        'type' => 'serial',
+        'not null' => TRUE,
+      ],
+      'scheme_code' => [
+        'type' => 'int',
+        'not null' => TRUE,
+      ],
+      'date' => [
+        'type' => 'int',
+        'not null' => TRUE,
+      ],
+      'nav' => [
+        'type' => 'numeric',
+        'precision' => 14,
+        'scale' => 4,
+        'not null' => TRUE,
+      ],
+    ],
+    'primary key' => ['id'],
+    'indexes' => [
+      'scheme_date' => ['scheme_code', 'date'],
+    ],
+  ];
+
+  $schema['amfi_scheme_nav_json'] = [
+    'description' => 'Stores full NAV history in JSON format per scheme.',
+    'fields' => [
+      'scheme_code' => [
+        'type' => 'int',
+        'not null' => TRUE,
+      ],
+      'nav_history' => [
+        'type' => 'text',
+        'size' => 'big',
+        'not null' => TRUE,
+      ],
+      'last_updated' => [
+        'type' => 'int',
+        'not null' => TRUE,
+      ],
+    ],
+    'primary key' => ['scheme_code'],
+  ];
+
+
   return $schema;
 }

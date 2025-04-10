@@ -6,6 +6,8 @@
  */
 
 use Drupal\Core\Batch\BatchBuilder;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
 /**
  * Starts the AMFI import batch process.
@@ -104,3 +106,110 @@ function amfi_import_batch_finished($success, $results, $operations)
     \Drupal::messenger()->addMessage(t('AMFI import encountered errors.'), 'error');
   }
 }
+
+/**
+ * Batch operation to fetch and store NAV history in JSON format.
+ */
+function amfi_import_process_nav_chunk(array $scheme_codes, array &$context) {
+  $database = \Drupal::database();
+  $logger = \Drupal::logger('amfi_import');
+  $failed_schemes = [];
+
+  foreach ($scheme_codes as $code) {
+    try {
+      // Delay preventing API rate limit issues.
+      sleep(1);
+
+      $url = 'https://api.mfapi.in/mf/' . $code;
+      $json = file_get_contents($url);
+      $data = json_decode($json, TRUE);
+
+      if (!isset($data['data'])) {
+        $logger->warning("No NAV data for scheme $code.");
+        $failed_schemes[] = $code;
+        continue;
+      }
+
+      $nav_data = [];
+      foreach ($data['data'] as $entry) {
+        $timestamp = strtotime($entry['date']);
+        $nav = floatval($entry['nav']);
+        $nav_data[] = [
+          'date' => date('Y-m-d', $timestamp),
+          'nav' => $nav,
+        ];
+      }
+
+      // Save NAV JSON.
+      $database->merge('amfi_scheme_nav_json')
+        ->key(['scheme_code' => $code])
+        ->fields([
+          'nav_history' => json_encode($nav_data),
+          'last_updated' => time(),
+        ])
+        ->execute();
+
+      // Update scheme_category if available.
+      if (!empty($data['meta']['scheme_category'])) {
+        $database->update('amfi_schemes')
+          ->fields(['scheme_category' => $data['meta']['scheme_category']])
+          ->condition('scheme_code', $code)
+          ->execute();
+      }
+
+    } catch (\Exception $e) {
+      $logger->error("Error processing scheme $code: " . $e->getMessage());
+      $failed_schemes[] = $code;
+    }
+  }
+
+  // Retry once if any failed.
+  if (!empty($failed_schemes) && empty($context['retry'])) {
+    $context['retry'] = TRUE;
+    $context['sandbox']['retries'][] = $failed_schemes;
+    batch_set(["operations" => [["amfi_import_process_nav_chunk", [$failed_schemes]]]]);
+  }
+
+  $context['message'] = t('Processed NAV JSONs for @count schemes.', ['@count' => count($scheme_codes)]);
+}
+
+/**
+ * Batch finish callback.
+ */
+function amfi_import_nav_history_finished($success, $results, $operations) {
+  if ($success) {
+    \Drupal::messenger()->addMessage(t('Historical NAV JSON import completed.'));
+  }
+  else {
+    \Drupal::messenger()->addMessage(t('Some errors occurred during historical NAV import.'), 'error');
+  }
+}
+
+/**
+ * @Route(
+ *   "/admin/amfi/import/historical-nav",
+ *   name="amfi_import_historical_nav"
+ * )
+ */
+function amfi_import_historical_nav_batch() {
+  $database = \Drupal::database();
+  $scheme_codes = $database->select('amfi_schemes', 's')
+    ->fields('s', ['scheme_code'])
+    ->execute()
+    ->fetchCol();
+
+  $chunks = array_chunk($scheme_codes, 10);
+
+  $batch = (new BatchBuilder())
+    ->setTitle(t('Importing historical NAV JSON data...'))
+    ->setFinishCallback('amfi_import_nav_history_finished');
+
+  foreach ($chunks as $chunk) {
+    $batch->addOperation('amfi_import_process_nav_chunk', [$chunk]);
+  }
+
+  batch_set($batch->toArray());
+
+}
+
+
