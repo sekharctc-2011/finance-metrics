@@ -13,3 +13,11 @@ amfi_import.historical_nav:
     _title: 'Import Historical NAV'
   requirements:
     _permission: 'administer site configuration'
+
+amfi_import.queue_populate:
+  path: '/admin/amfi/queue-populate'
+  defaults:
+    _controller: '\Drupal\amfi_import\Controller\AmfiQueuePopulateController::populate'
+    _title: 'Queue AMFI NAV Imports'
+  requirements:
+    _permission: 'administer site configuration'

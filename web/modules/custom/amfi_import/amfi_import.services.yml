@@ -1,0 +1,6 @@
+services:
+  amfi_import.nav_history_import:
+    class: Drupal\Core\Queue\DatabaseQueue
+    arguments: ['amfi_import.nav_history_import']
+    tags:
+      - { name: queue_worker, title: 'AMFI NAV Import', cron: false }

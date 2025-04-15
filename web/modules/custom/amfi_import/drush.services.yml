@@ -4,3 +4,8 @@ services:
     arguments: ['@database', '@logger.factory']
     tags:
       - { name: drush.command }
+  drush.command.amfi_import:
+    class: Drupal\amfi_import\Commands\AmfiNavJsonDrushCommands
+    arguments: [ '@queue', '@database' ]
+    tags:
+      - { name: drush.command }
