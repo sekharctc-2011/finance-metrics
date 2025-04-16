@@ -1,0 +1,6 @@
+amfi_import.daily_nav_import:
+  title: 'Run AMFI Daily NAV Import'
+  description: 'Imports the latest NAV data from AMFI.'
+  parent: system.admin_config_development
+  route_name: amfi_import.batch_run
+  weight: 100

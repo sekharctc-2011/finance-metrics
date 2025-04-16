@@ -12,7 +12,7 @@ use Symfony\Component\Routing\Annotation\Route;
 /**
  * Starts the AMFI import batch process.
  */
-function amfi_import_start_batch()
+function amfi_import_start_batch(): void
 {
   $url = 'https://www.amfiindia.com/spages/NAVAll.txt';
   $data = @file_get_contents($url);
@@ -68,15 +68,52 @@ function amfi_import_process_chunk(array $chunk, array &$context) {
 
   foreach ($chunk as $row) {
     try {
-      $timestamp = strtotime($row['date']) ?: time();
-
+      $timestamp = strtotime($row['date']); // ?: time();
+      if (!$timestamp) {
+        continue;
+      }
+      $normalized_date = date('d-m-Y', $timestamp);
+      $scheme_code = $row['scheme_code'];
+      $nav = $row['nav'];
+      // Update amfi_schemes.
       $database->merge('amfi_schemes')
-        ->key(['scheme_code' => $row['scheme_code']])
+        ->key(['scheme_code' => $scheme_code])
         ->fields([
           'scheme_name' => $row['scheme_name'],
           'fund_house' => $row['fund_house'],
-          'nav' => $row['nav'],
+          'nav' => (float)$nav,
           'updated' => $timestamp,
+        ])
+        ->execute();
+
+      // Fetch existing JSON history
+      $existing_json = $database->select('amfi_scheme_nav_json', 'n')
+        ->fields('n', ['nav_history'])
+        ->condition('scheme_code', (int)$scheme_code)
+        ->execute()
+        ->fetchField();
+
+      $history = [];
+      if (!empty($existing_json)) {
+        $decoded = json_decode($existing_json, TRUE);
+        if (is_array($decoded)) {
+          $history = $decoded;
+        }
+      }
+
+      // Normalize and check if entry already exists.
+      $already_exists = array_filter($history, fn($entry) => $entry['date'] === $normalized_date);
+
+      if (!$already_exists) {
+        // Insert at the beginning of the array
+        array_unshift($history, ['date' => $normalized_date, 'nav' => (float)$nav]);
+      }
+
+      $database->merge('amfi_scheme_nav_json')
+        ->key(['scheme_code' => (int)$scheme_code])
+        ->fields([
+          'nav_history' => json_encode($history),
+          'last_updated' => $timestamp,
         ])
         ->execute();
 
@@ -85,7 +122,7 @@ function amfi_import_process_chunk(array $chunk, array &$context) {
     catch (\Exception $e) {
       // Log the error but continue processing the rest
       $logger->error('Error importing scheme @code: @message', [
-        '@code' => $row['scheme_code'],
+        '@code' => $scheme_code,
         '@message' => $e->getMessage(),
       ]);
     }
