@@ -36,3 +36,11 @@ amfi_import.nav_history_page:
     _title: 'Mutual Fund NAV History'
   requirements:
     _permission: 'access content'
+
+amfi_import.calculate_returns:
+  path: '/admin/amfi/calculate-returns'
+  defaults:
+    _controller: '\Drupal\amfi_import\Controller\AmfiCalculateReturnsController::run'
+    _title: 'Calculate Scheme Returns'
+  requirements:
+    _permission: 'administer site configuration'

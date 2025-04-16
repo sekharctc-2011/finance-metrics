@@ -8,6 +8,7 @@
 use Drupal\Core\Batch\BatchBuilder;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Drupal\Core\Database\Database;
 
 /**
  * Starts the AMFI import batch process.
@@ -248,5 +249,134 @@ function amfi_import_historical_nav_batch() {
   batch_set($batch->toArray());
 
 }
+
+/**
+ * Starts the return calculation batch process.
+ */
+function amfi_import_start_return_batch() {
+  $database = \Drupal::database();
+  $scheme_codes = $database->select('amfi_scheme_nav_json', 'a')
+    ->fields('a', ['scheme_code'])
+    ->execute()
+    ->fetchCol();
+
+  $batch_builder = new \Drupal\Core\Batch\BatchBuilder();
+  $batch_builder
+    ->setTitle(t('Calculating mutual fund returns...'))
+    ->setInitMessage(t('Starting return calculations...'))
+    ->setProgressMessage(t('Calculating returns...'))
+    ->setErrorMessage(t('Error calculating returns.'))
+    ->setFinishCallback('amfi_import_return_batch_finished');
+
+  foreach ($scheme_codes as $scheme_code) {
+    $batch_builder->addOperation('amfi_import_process_returns_single', [$scheme_code]);
+  }
+
+  batch_set($batch_builder->toArray());
+  // Optional: If calling inside route/controller.
+  // batch_process('/admin/amfi/return-calc');
+}
+
+/**
+ * Batch operation to process return calculation for a single scheme.
+ */
+function amfi_import_process_returns_single($scheme_code, array &$context) {
+  $database = \Drupal::database();
+
+  try {
+    $record = $database->select('amfi_scheme_nav_json', 'a')
+      ->fields('a', ['scheme_code', 'nav_history'])
+      ->condition('scheme_code', $scheme_code)
+      ->execute()
+      ->fetchAssoc();
+
+    if (!$record) {
+      \Drupal::logger('amfi_import')->warning("Scheme $scheme_code not found.");
+      return;
+    }
+
+    $history = json_decode($record['nav_history'], TRUE);
+    if (!$history || !is_array($history)) {
+      \Drupal::logger('amfi_import')->warning("Invalid NAV history for scheme $scheme_code.");
+      return;
+    }
+
+    // Use the latest NAV as base.
+    $latest_nav = $history[0]['nav'];
+    $latest_date = $history[0]['date'];
+    $date_map = [
+      'return_1d' => '-1 day',
+      'return_1w' => '-7 days',
+      'return_1m' => '-1 month',
+      'return_3m' => '-3 months',
+      'return_6m' => '-6 months',
+      'return_1y' => '-1 year',
+      'return_3y' => '-3 years',
+      'return_5y' => '-5 years',
+      'return_10y' => '-10 years',
+    ];
+
+    $returns = [];
+
+    foreach ($date_map as $field => $relative) {
+      $target_date = date('d-m-Y', strtotime($relative, strtotime($latest_date)));
+      $nav = amfi_get_closest_nav($history, $target_date);
+
+      if ($nav !== NULL && $nav > 0) {
+        $returns[$field] = round((($latest_nav - $nav) / $nav) * 100, 2);
+      }
+      else {
+        $returns[$field] = NULL;
+      }
+    }
+
+    // Save to returns table.
+    $database->merge('amfi_scheme_returns')
+      ->key(['scheme_code' => $scheme_code])
+      ->fields($returns)
+      ->execute();
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('amfi_import')->error('Return calculation failed for scheme @code: @message', [
+      '@code' => $scheme_code,
+      '@message' => $e->getMessage(),
+    ]);
+  }
+}
+
+/**
+ * Finds the NAV value closest to the given date within ±2 days.
+ */
+function amfi_get_closest_nav(array $history, $target_date) {
+  $target_ts = strtotime($target_date);
+  $closest_nav = NULL;
+  $closest_diff = PHP_INT_MAX;
+
+  foreach ($history as $entry) {
+    $entry_ts = strtotime(str_replace('/', '-', $entry['date']));
+    $diff = abs($entry_ts - $target_ts);
+
+    if ($diff <= 2 * 86400 && $diff < $closest_diff) {
+      $closest_diff = $diff;
+      $closest_nav = (float) $entry['nav'];
+    }
+  }
+
+  return $closest_nav;
+}
+
+
+/**
+ * Batch finish callback.
+ */
+function amfi_import_return_batch_finished($success, $results, $operations) {
+  if ($success) {
+    \Drupal::messenger()->addMessage(t('Successfully calculated all mutual fund returns.'));
+  } else {
+    \Drupal::messenger()->addMessage(t('An error occurred during the returns calculation.'), 'error');
+  }
+}
+
+
 
 
