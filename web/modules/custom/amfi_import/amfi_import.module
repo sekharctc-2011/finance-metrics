@@ -251,125 +251,188 @@ function amfi_import_historical_nav_batch() {
 }
 
 /**
- * Starts the return calculation batch process.
+ * Calculate returns for ranges and update daily.
+ *
+ * Callback to start the return calculation batch.
  */
-function amfi_import_start_return_batch() {
+function amfi_import_start_returns_batch() {
   $database = \Drupal::database();
-  $scheme_codes = $database->select('amfi_scheme_nav_json', 'a')
-    ->fields('a', ['scheme_code'])
+  $scheme_codes = $database->select('amfi_scheme_nav_json', 'n')
+    ->fields('n', ['scheme_code'])
     ->execute()
     ->fetchCol();
 
-  $batch_builder = new \Drupal\Core\Batch\BatchBuilder();
-  $batch_builder
-    ->setTitle(t('Calculating mutual fund returns...'))
+  $chunks = array_chunk($scheme_codes, 100);
+  $batch = (new BatchBuilder())
+    ->setTitle(t('Calculating Mutual Fund Returns'))
     ->setInitMessage(t('Starting return calculations...'))
-    ->setProgressMessage(t('Calculating returns...'))
+    ->setProgressMessage(t('Processing @current of @total.'))
     ->setErrorMessage(t('Error calculating returns.'))
-    ->setFinishCallback('amfi_import_return_batch_finished');
+    ->setFinishCallback('amfi_import_returns_batch_finished');
 
-  foreach ($scheme_codes as $scheme_code) {
-    $batch_builder->addOperation('amfi_import_process_returns_single', [$scheme_code]);
+  foreach ($chunks as $chunk) {
+    $batch->addOperation('amfi_import_process_returns_chunk', [$chunk]);
   }
 
-  batch_set($batch_builder->toArray());
-  // Optional: If calling inside route/controller.
-  // batch_process('/admin/amfi/return-calc');
+  batch_set($batch->toArray());
 }
 
 /**
  * Batch operation to process return calculation for a single scheme.
  */
-function amfi_import_process_returns_single($scheme_code, array &$context) {
+function amfi_import_process_returns_chunk(array $scheme_codes, array &$context) {
   $database = \Drupal::database();
 
-  try {
-    $record = $database->select('amfi_scheme_nav_json', 'a')
-      ->fields('a', ['scheme_code', 'nav_history'])
-      ->condition('scheme_code', $scheme_code)
-      ->execute()
-      ->fetchAssoc();
+  foreach ($scheme_codes as $scheme_code) {
+    try {
+      $record = $database->select('amfi_scheme_nav_json', 'n')
+        ->fields('n', ['scheme_code', 'nav_history'])
+        ->condition('scheme_code', $scheme_code)
+        ->execute()
+        ->fetchAssoc();
 
-    if (!$record) {
-      \Drupal::logger('amfi_import')->warning("Scheme $scheme_code not found.");
-      return;
-    }
-
-    $history = json_decode($record['nav_history'], TRUE);
-    if (!$history || !is_array($history)) {
-      \Drupal::logger('amfi_import')->warning("Invalid NAV history for scheme $scheme_code.");
-      return;
-    }
-
-    // Use the latest NAV as base.
-    $latest_nav = $history[0]['nav'];
-    $latest_date = $history[0]['date'];
-    $date_map = [
-      'return_1d' => '-1 day',
-      'return_1w' => '-7 days',
-      'return_1m' => '-1 month',
-      'return_3m' => '-3 months',
-      'return_6m' => '-6 months',
-      'return_1y' => '-1 year',
-      'return_3y' => '-3 years',
-      'return_5y' => '-5 years',
-      'return_10y' => '-10 years',
-    ];
-
-    $returns = [];
-
-    foreach ($date_map as $field => $relative) {
-      $target_date = date('d-m-Y', strtotime($relative, strtotime($latest_date)));
-      $nav = amfi_get_closest_nav($history, $target_date);
-
-      if ($nav !== NULL && $nav > 0) {
-        $returns[$field] = round((($latest_nav - $nav) / $nav) * 100, 2);
+      if (!$record || empty($record['nav_history'])) {
+        \Drupal::logger('amfi_import')->warning("NAV history missing for scheme $scheme_code");
+        continue;
       }
-      else {
-        $returns[$field] = NULL;
-      }
-    }
 
-    // Save to returns table.
-    $database->merge('amfi_scheme_returns')
-      ->key(['scheme_code' => $scheme_code])
-      ->fields($returns)
-      ->execute();
-  }
-  catch (\Exception $e) {
-    \Drupal::logger('amfi_import')->error('Return calculation failed for scheme @code: @message', [
-      '@code' => $scheme_code,
-      '@message' => $e->getMessage(),
-    ]);
+      $nav_history = json_decode($record['nav_history'], true);
+      usort($nav_history, fn($a, $b) => strtotime($b['date']) - strtotime($a['date']));
+      $latest = $nav_history[0];
+
+      $fail_log = [];
+      $returns = amfi_calculate_returns($nav_history, $latest, $scheme_code, $fail_log);
+      $returns['updated'] = \Drupal::time()->getCurrentTime();
+      $database->merge('amfi_scheme_returns')
+        ->key(['scheme_code' => $scheme_code])
+        ->fields($returns)
+        ->execute();
+
+      // ✅ Save failed logs into the batch results for finished callback
+      $context['results']['fail_log'] = array_merge_recursive($context['results']['fail_log'] ?? [], $fail_log);
+
+    } catch (\Exception $e) {
+      \Drupal::logger('amfi_import')->error("Error processing scheme $scheme_code: " . $e->getMessage());
+      continue;
+    }
   }
 }
+
+function amfi_calculate_returns(array $nav_history, array $latest, string $scheme_code, array &$fail_log): array {
+  $latest_date = DateTime::createFromFormat('d-m-Y', $latest['date']);
+  $latest_nav = floatval($latest['nav']);
+
+  $returns = [
+    'scheme_code' => $scheme_code,
+    'return_1d' => NULL, 'return_1w' => NULL, 'return_1m' => NULL,
+    'return_3m' => NULL, 'return_6m' => NULL, 'return_1yr' => NULL,
+    'return_2yr' => NULL, 'return_3yr' => NULL, 'return_5yr' => NULL,
+    'return_7yr' => NULL, 'return_10yr' => NULL, 'return_ytd' => NULL,
+    'return_since_inception' => NULL,
+    'return_1yr_ann' => NULL, 'return_2yr_ann' => NULL, 'return_3yr_ann' => NULL,
+    'return_5yr_ann' => NULL, 'return_7yr_ann' => NULL, 'return_10yr_ann' => NULL,
+    'return_since_inception_ann' => NULL,
+  ];
+
+  $periods = [
+    '1d' => 1, '1w' => 7, '1m' => 30, '3m' => 90,
+    '6m' => 180, '1yr' => 365, '2yr' => 730, '3yr' => 1095,
+    '5yr' => 1825, '7yr' => 2555, '10yr' => 3650
+  ];
+
+  foreach ($periods as $key => $days) {
+    $target = clone $latest_date;
+    $target->modify("-$days days");
+
+    $closest = amfi_get_closest_nav($nav_history, $target->format('d-m-Y'));
+
+    if ($closest) {
+      $old_nav = floatval($closest['nav']);
+
+      if ($old_nav <= 0) {
+        $fail_log[$scheme_code][] = $key;
+        continue;
+      }
+
+      $absolute = (($latest_nav - $old_nav) / $old_nav) * 100;
+      $returns["return_$key"] = round($absolute, 2);
+
+      // Annualized only for 1yr and beyond
+      if (in_array($key, ['1yr', '2yr', '3yr', '5yr', '7yr', '10yr'])) {
+        $interval = $latest_date->diff(DateTime::createFromFormat('d-m-Y', $closest['date']));
+        $years = $interval->days / 365;
+
+        if ($years > 0) {
+          $annualized = (pow($latest_nav / $old_nav, 1 / $years) - 1) * 100;
+          $returns["return_{$key}_ann"] = round($annualized, 2);
+        }
+      }
+    }
+  }
+
+  // YTD (start from Jan 1)
+  $start_of_year = DateTime::createFromFormat('d-m-Y', '01-01-' . $latest_date->format('Y'));
+  $ytd_nav = amfi_get_closest_nav($nav_history, $start_of_year->format('d-m-Y'));
+  if ($ytd_nav && floatval($ytd_nav['nav']) > 0) {
+    $old_nav = floatval($ytd_nav['nav']);
+    $returns['return_ytd'] = round((($latest_nav - $old_nav) / $old_nav) * 100, 2);
+  }
+
+  // Since Inception
+  $oldest = reset($nav_history); // Get first element
+  if ($oldest && !empty($oldest['date']) && floatval($oldest['nav']) > 0) {
+    $old_nav = floatval($oldest['nav']);
+    $old_date = DateTime::createFromFormat('d-m-Y', $oldest['date']);
+
+    if ($old_date && $old_nav > 0) {
+      $interval = $latest_date->diff($old_date);
+      $years = $interval->days / 365;
+
+      $absolute = (($latest_nav - $old_nav) / $old_nav) * 100;
+      $returns['return_since_inception'] = round($absolute, 2);
+
+      if ($years > 0) {
+        $annualized = (pow($latest_nav / $old_nav, 1 / $years) - 1) * 100;
+        $returns['return_since_inception_ann'] = round($annualized, 2);
+      }
+    }
+  }
+
+  return $returns;
+}
+
+
 
 /**
  * Finds the NAV value closest to the given date within ±2 days.
  */
-function amfi_get_closest_nav(array $history, $target_date) {
-  $target_ts = strtotime($target_date);
-  $closest_nav = NULL;
-  $closest_diff = PHP_INT_MAX;
-
-  foreach ($history as $entry) {
-    $entry_ts = strtotime(str_replace('/', '-', $entry['date']));
-    $diff = abs($entry_ts - $target_ts);
-
-    if ($diff <= 2 * 86400 && $diff < $closest_diff) {
-      $closest_diff = $diff;
-      $closest_nav = (float) $entry['nav'];
-    }
+function amfi_get_closest_nav(array $history, string $target_date, int $range_days = 3): ?array {
+  $target = DateTime::createFromFormat('d-m-Y', $target_date);
+  if (!$target) {
+    return NULL;
   }
 
-  return $closest_nav;
+  foreach ($history as $entry) {
+    $entry_date = DateTime::createFromFormat('d-m-Y', $entry['date']);
+    if ($entry_date && abs($target->diff($entry_date)->days) <= $range_days) {
+      return $entry;
+    }
+  }
+  return NULL;
 }
+
 
 
 /**
  * Batch finish callback.
  */
-function amfi_import_return_batch_finished($success, $results, $operations) {
+function amfi_import_returns_batch_finished($success, $results, $operations) {
+  if (!empty($results['fail_log'])) {
+    foreach ($results['fail_log'] as $scheme_code => $periods) {
+      $period_list = implode(', ', $periods);
+      \Drupal::logger('amfi_import')->warning("NAV issues for scheme $scheme_code on periods: $period_list");
+    }
+  }
   if ($success) {
     \Drupal::messenger()->addMessage(t('Successfully calculated all mutual fund returns.'));
   } else {

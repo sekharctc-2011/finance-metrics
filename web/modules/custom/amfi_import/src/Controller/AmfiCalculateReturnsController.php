@@ -15,7 +15,7 @@ class AmfiCalculateReturnsController extends ControllerBase
   {
     // Start the batch process.
     \Drupal::messenger()->addMessage('Starting returns calculation...');
-    amfi_import_start_return_batch();
+    amfi_import_start_returns_batch();
     return batch_process('/admin/reports/status');
   }
 
