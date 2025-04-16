@@ -1,5 +1,0 @@
-name: 'mutual fund'
-type: module
-description: 'Mutual fund manager'
-package: Custom
-core_version_requirement: ^10 || ^11
