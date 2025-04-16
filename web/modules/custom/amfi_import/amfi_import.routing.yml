@@ -21,3 +21,18 @@ amfi_import.queue_populate:
     _title: 'Queue AMFI NAV Imports'
   requirements:
     _permission: 'administer site configuration'
+
+amfi_import.autocomplete_scheme:
+  path: '/amfi/scheme-autocomplete'
+  defaults:
+    _controller: '\Drupal\amfi_import\Controller\NavHistoryPaginatedController::autocomplete'
+  requirements:
+    _permission: 'access content'
+
+amfi_import.nav_history_page:
+  path: '/amfi/nav-history'
+  defaults:
+    _controller: '\Drupal\amfi_import\Controller\NavHistoryPaginatedController::navHistory'
+    _title: 'Mutual Fund NAV History'
+  requirements:
+    _permission: 'access content'
