@@ -44,3 +44,11 @@ amfi_import.calculate_returns:
     _title: 'Calculate Scheme Returns'
   requirements:
     _permission: 'administer site configuration'
+
+amfi_import.scheme_node:
+  path: '/admin/amfi-import/import-schemes-node'
+  defaults:
+    _controller: '\Drupal\amfi_import\Controller\AmfiImportController::start'
+    _title: 'Start AMFI Import'
+  requirements:
+    _permission: 'administer site configuration'
