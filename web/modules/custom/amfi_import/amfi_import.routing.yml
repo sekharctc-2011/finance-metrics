@@ -52,3 +52,11 @@ amfi_import.scheme_node:
     _title: 'Start AMFI Import'
   requirements:
     _permission: 'administer site configuration'
+
+your_module.amfi_nav_import:
+  path: '/admin/amfi-nav-import'
+  defaults:
+    _controller: '\Drupal\amfi_import\Controller\AmfiImportController::importNavHistory'
+    _title: 'Import NAV History'
+  requirements:
+    _permission: 'administer site configuration'  # Change permission as needed

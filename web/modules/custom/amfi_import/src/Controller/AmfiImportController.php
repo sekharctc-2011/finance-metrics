@@ -7,6 +7,8 @@ use Drupal\Core\Batch\BatchBuilder;
 use Drupal\Component\Utility\Unicode;
 use Drupal\Core\Logger\RfcLogLevel;
 use Drupal\node\Entity\Node;
+use Drupal\Core\Database\Connection;
+use Drupal\Component\Serialization\Json;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 
 class AmfiImportController extends ControllerBase {
@@ -146,6 +148,121 @@ class AmfiImportController extends ControllerBase {
     }
     else {
       \Drupal::messenger()->addError(t('AMFI data import encountered errors.'));
+    }
+  }
+
+  /**
+   * Import the nav_data & create nodes.
+   */
+  public function importNavHistory(): RedirectResponse {
+    $database = \Drupal::database();
+    $scheme_codes = [];
+
+    // Direct DB query for high-performance code extraction.
+    $result = $database->select('node__field_scheme_code', 'fsc')
+      ->fields('fsc', ['field_scheme_code_value'])
+      ->condition('bundle', 'mf_scheme')
+      ->execute();
+
+    $chunk_size = 100;
+    $current_chunk = [];
+
+    foreach ($result as $record) {
+      $current_chunk[] = $record->field_scheme_code_value;
+
+      if (count($current_chunk) >= $chunk_size) {
+        $scheme_codes[] = $current_chunk;
+        $current_chunk = [];
+      }
+    }
+
+    // Add any remaining codes.
+    if (!empty($current_chunk)) {
+      $scheme_codes[] = $current_chunk;
+    }
+
+    // Build batch.
+    $batch = (new BatchBuilder())
+      ->setTitle(t('Importing NAV History'))
+      ->setInitMessage(t('Starting NAV import...'))
+      ->setProgressMessage(t('Importing NAV for @current of @total schemes'))
+      ->setErrorMessage(t('An error occurred during NAV import.'))
+      ->setFinishCallback([static::class, 'navImportFinished']);
+
+    foreach ($scheme_codes as $chunk) {
+      $batch->addOperation([static::class, 'amfi_import_process_nav_chunk'], [$chunk]);
+    }
+
+    batch_set($batch->toArray());
+    return batch_process('/admin/content');
+  }
+
+  /**
+   * Batch operation to import NAV history and update scheme category.
+   */
+  public static function amfi_import_process_nav_chunk(array $scheme_codes, array &$context): void {
+    $logger = \Drupal::logger('amfi_import');
+    $node_storage = \Drupal::entityTypeManager()->getStorage('node');
+
+    foreach ($scheme_codes as $code) {
+      try {
+        sleep(1); // optional delay for rate limiting
+
+        $url = 'https://api.mfapi.in/mf/' . $code;
+        $response = @file_get_contents($url);
+        $data = Json::decode($response);
+
+        if (!isset($data['data'])) {
+          $logger->warning("No NAV data for scheme $code.");
+          continue;
+        }
+
+        // Prepare nav history
+        $nav_data = [];
+        foreach ($data['data'] as $entry) {
+          $timestamp = strtotime($entry['date']);
+          $nav_data[] = [
+            'date' => date('Y-m-d', $timestamp),
+            'nav' => floatval($entry['nav']),
+          ];
+        }
+
+        // Save NAV node
+        $nav_node = Node::create([
+          'type' => 'mf_nav',
+          'title' => "NAV for $code",
+          'field_nav_history' => Json::encode($nav_data),
+          'field_scheme_code' => $code,
+        ]);
+        $nav_node->save();
+
+        // Update category in existing mf_scheme node
+        if (!empty($data['meta']['scheme_category'])) {
+          $scheme_nodes = $node_storage->loadByProperties([
+            'type' => 'mf_scheme',
+            'field_scheme_code' => $code,
+          ]);
+          if ($scheme = reset($scheme_nodes)) {
+            $scheme->set('field_scheme_category', $data['meta']['scheme_category']);
+            $scheme->save();
+          }
+        }
+
+      } catch (\Throwable $e) {
+        $logger->error("Error processing scheme $code: " . $e->getMessage());
+      }
+    }
+  }
+
+  /**
+   * Callback when batch import is finished.
+   */
+  public static function navImportFinished($success, $results, $operations): void {
+    if ($success) {
+      \Drupal::messenger()->addStatus(t('MFAPI data import completed successfully.'));
+    }
+    else {
+      \Drupal::messenger()->addError(t('MFAPI data import encountered errors.'));
     }
   }
 
