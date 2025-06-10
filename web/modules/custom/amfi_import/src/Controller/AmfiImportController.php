@@ -79,15 +79,20 @@ class AmfiImportController extends ControllerBase {
         $current_fund_house = trim($line);
       }
       elseif (count($parts) >= 5 && is_numeric($parts[0])) {
-        $records[] = [
-          'scheme_code' => (int)$parts[0],
-          'scheme_category' => trim($parts[1]),
-          'isin_div_payout' => trim($parts[2]),
-          'scheme_name' => trim($parts[3]),
-          'nav' => is_numeric($parts[4]) ? (float)$parts[4] : NULL,
-          'date' => trim($parts[5]),
-          'fund_house' => $current_fund_house,
-        ];
+        $scheme_name = trim($parts[3]);
+
+        // Only include schemes that contain "direct" in any casing
+        if (stripos($scheme_name, 'direct') !== FALSE) {
+          $records[] = [
+            'scheme_code' => (int)$parts[0],
+            'scheme_category' => trim($parts[1]),
+            'isin_div_payout' => trim($parts[2]),
+            'scheme_name' => trim($parts[3]),
+            'nav' => is_numeric($parts[4]) ? (float)$parts[4] : NULL,
+            'date' => trim($parts[5]),
+            'fund_house' => $current_fund_house,
+          ];
+        }
       }
     }
 

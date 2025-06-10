@@ -17,6 +17,10 @@
     "require": {
         "composer/installers": "^2.0",
         "drupal/admin_toolbar": "^3.5",
+        "drupal/ai": "^1.0",
+        "drupal/ai_agents": "^1.0",
+        "drupal/ai_provider_openai": "^1.0",
+        "drupal/ai_vdb_provider_milvus": "^1.0@beta",
         "drupal/better_exposed_filters": "^7.0",
         "drupal/core-composer-scaffold": "^10.4",
         "drupal/core-project-message": "^10.4",
