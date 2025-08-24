@@ -31,23 +31,15 @@ before_script:
 # ----------------------
 build:
   stage: build
-  image: php:8.3-cli
-  before_script:
-    - apt-get update && apt-get install -y libpng-dev libjpeg-dev libfreetype6-dev git unzip
-    - docker-php-ext-configure gd --with-freetype --with-jpeg
-    - docker-php-ext-install -j$(nproc) gd
-    - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+  image: composer:2.8
   script:
     - composer install --no-dev --prefer-dist --optimize-autoloader
   artifacts:
     paths:
       - vendor/
-      - web/core/
-      - web/modules/contrib/
-      - web/modules/custom/
-      - web/themes/contrib/
-      - web/themes/custom/
-      - web/libraries/
+      - web/
+      - composer.lock
+    expire_in: 1h
   only:
     - branches
 
@@ -58,9 +50,10 @@ test:
   stage: test
   image: php:8.3-cli
   before_script:
-    - apt-get update && apt-get install -y libpng-dev libjpeg-dev libfreetype6-dev unzip git
+    - apt-get update && apt-get install -y libpng-dev libjpeg-dev libfreetype6-dev unzip git curl
     - docker-php-ext-configure gd --with-freetype --with-jpeg
     - docker-php-ext-install -j$(nproc) gd
+    - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
     - composer install --prefer-dist --optimize-autoloader
   script:
     - echo "Running PHP unit tests..."
@@ -70,6 +63,8 @@ test:
         --ignore=bootstrap,node_modules,bower_components,vendor,dist,*.min.css,*.min.js \
         ./web/modules/custom || echo "Coding standards failed but deployment will continue"
   allow_failure: true
+  dependencies:
+    - build
 
 # ----------------------
 # Package Stage
@@ -85,6 +80,8 @@ package:
   artifacts:
     paths:
       - release-*.tar.gz
+  dependencies:
+    - build
 
 # ----------------------
 # Deploy Stage (manual + protected)
