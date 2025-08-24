@@ -1,0 +1,150 @@
+stages:
+  - build
+  - test
+  - package
+  - deploy
+  - rollback
+
+# ----------------------
+# Global variables
+# ----------------------
+variables:
+  APP_NAME: "finance-metrics"
+  RELEASES_DIR: "/var/www/finance-metrics/releases"
+  CURRENT_LINK: "/var/www/finance-metrics/current"
+  SHARED_DIR: "/var/www/finance-metrics/shared"
+  KEEP_RELEASES: "3"
+
+# ----------------------
+# Setup SSH for EC2
+# ----------------------
+before_script:
+  - apk add --no-cache openssh-client bash
+  - mkdir -p ~/.ssh
+  - echo "$EC2_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+  - chmod 600 ~/.ssh/id_rsa
+  - if [ -n "$SSH_KNOWN_HOSTS" ]; then echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts; chmod 644 ~/.ssh/known_hosts; fi
+
+# ----------------------
+# Build Stage
+# ----------------------
+build:
+  stage: build
+  image: composer:2.8
+  script:
+    - composer install --no-dev --prefer-dist --optimize-autoloader
+  artifacts:
+    paths:
+      - vendor/
+      - web/core/
+      - web/modules/contrib/
+      - web/modules/custom/
+      - web/themes/contrib/
+      - web/themes/custom/
+  only:
+    - branches
+
+# ----------------------
+# Test Stage (optional fail)
+# ----------------------
+test:
+  stage: test
+  image: php:8.1-cli
+  script:
+    - echo "Running PHP unit tests..."
+    - ./vendor/bin/phpunit || echo "Unit tests failed but deployment will continue"
+    - echo "Checking Drupal coding standards..."
+    - ./vendor/bin/phpcs --standard=Drupal ./web/modules/custom || echo "Coding standards failed but deployment will continue"
+  allow_failure: true
+
+# ----------------------
+# Package Stage
+# ----------------------
+package:
+  stage: package
+  script:
+    - TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+    - RELEASE="release-$TIMESTAMP"
+    - mkdir -p $RELEASE
+    - rsync -av --exclude=".git" --exclude=".gitlab-ci.yml" --exclude="web/sites/*/files" . $RELEASE/
+    - tar -czf ${RELEASE}.tar.gz -C $RELEASE .
+  artifacts:
+    paths:
+      - release-*.tar.gz
+
+# ----------------------
+# Deploy Stage (manual + protected)
+# ----------------------
+deploy:
+  stage: deploy
+  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "production"'
+      when: manual
+  protected: true
+  environment:
+    name: production
+    url: https://yourdomain.com
+  script:
+    - TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+    - RELEASE="release-$TIMESTAMP"
+    - echo "Deploying $RELEASE to EC2"
+
+    # Copy release to EC2
+    - scp ${RELEASE}.tar.gz $SSH_USER@$SSH_HOST:/tmp/
+
+    # Extract and set up release on EC2
+    - ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
+      set -e
+      RELEASE="$RELEASE"
+      TMP_FILE="/tmp/${RELEASE}.tar.gz"
+      RELEASE_DIR="$RELEASES_DIR/$RELEASE"
+
+      # Extract release
+      mkdir -p $RELEASE_DIR
+      tar -xzf $TMP_FILE -C $RELEASE_DIR
+      rm $TMP_FILE
+
+      # Link shared directories/files
+      ln -sfn $SHARED_DIR/files $RELEASE_DIR/web/sites/default/files
+      ln -sfn $SHARED_DIR/settings/settings.php $RELEASE_DIR/web/sites/default/settings.php
+
+      # Update current symlink
+      ln -sfn $RELEASE_DIR $CURRENT_LINK
+
+      # Run Drush commands inside web/
+      cd $CURRENT_LINK/web
+      php ../vendor/bin/drush cr
+      php ../vendor/bin/drush updb -y
+      php ../vendor/bin/drush cim -y
+
+      # Cleanup old releases
+      cd $RELEASES_DIR
+      ls -1dt release-* | tail -n +$KEEP_RELEASES | xargs -r rm -rf
+    ENDSSH
+
+# ----------------------
+# Rollback Stage (manual + protected)
+# ----------------------
+rollback:
+  stage: rollback
+  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "production"'
+      when: manual
+  protected: true
+  script:
+    - echo "Rolling back to previous release"
+    - ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
+      set -e
+      cd $RELEASES_DIR
+      RELEASES=( $(ls -1dt release-*) )
+      if [ "${#RELEASES[@]}" -lt 2 ]; then
+        echo "No previous release to rollback to!"
+        exit 1
+      fi
+      PREV_RELEASE="${RELEASES[1]}"
+      ln -sfn $RELEASES_DIR/$PREV_RELEASE $CURRENT_LINK
+      cd $CURRENT_LINK/web
+      php ../vendor/bin/drush cr
+    ENDSSH
