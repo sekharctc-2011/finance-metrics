@@ -133,9 +133,9 @@ deploy:
 
         # Run Drush commands inside web/
         cd $CURRENT_LINK/web
-        ./vendor/bin/drush updb -y
-        ./vendor/bin/drush cim -y
-        ./vendor/bin/drush cr
+        #./vendor/bin/drush updb -y
+        #./vendor/bin/drush cim -y
+        #./vendor/bin/drush cr
 
         # Cleanup old releases
         cd $RELEASES_DIR
