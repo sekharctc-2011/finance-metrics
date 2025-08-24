@@ -83,7 +83,6 @@ deploy:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
-  protected: true
   environment:
     name: production
     url: https://yourdomain.com
@@ -132,7 +131,6 @@ rollback:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
-  protected: true
   script:
     - |
       echo "Rolling back to previous release"
