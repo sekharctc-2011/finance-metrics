@@ -58,15 +58,17 @@ test:
   stage: test
   image: php:8.3-cli
   before_script:
-    - apt-get update && apt-get install -y libpng-dev libjpeg-dev libfreetype6-dev
+    - apt-get update && apt-get install -y libpng-dev libjpeg-dev libfreetype6-dev unzip git
     - docker-php-ext-configure gd --with-freetype --with-jpeg
     - docker-php-ext-install -j$(nproc) gd
-    - php -m | grep gd   # verify GD is installed
+    - composer install --prefer-dist --optimize-autoloader
   script:
     - echo "Running PHP unit tests..."
     - ./vendor/bin/phpunit || echo "Unit tests failed but deployment will continue"
     - echo "Checking Drupal coding standards..."
-    - ./vendor/bin/phpcs --standard=Drupal --extensions=php,module,inc,install,test,profile,theme,css,info,txt,md,yml --ignore=bootstrap,node_modules,bower_components,vendor,dist,*.min.css,*.min.js ./web/modules/custom || echo "Coding standards failed but deployment will continue"
+    - ./vendor/bin/phpcs --standard=Drupal --extensions=php,module,inc,install,test,profile,theme,css,info,txt,md,yml \
+        --ignore=bootstrap,node_modules,bower_components,vendor,dist,*.min.css,*.min.js \
+        ./web/modules/custom || echo "Coding standards failed but deployment will continue"
   allow_failure: true
 
 # ----------------------
