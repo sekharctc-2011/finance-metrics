@@ -895,13 +895,18 @@ $settings['migrate_node_migrate_type_classic'] = FALSE;
 $databases['default']['default'] = array (
   'database' => 'drupal10',
   'username' => 'drupal10',
-  'password' => 'drupal10',
+  'password' => 'Sekhar@40270',
   'prefix' => '',
-  'host' => 'database',
+  'host' => 'localhost',
   'port' => '3306',
   'isolation_level' => 'READ COMMITTED',
   'driver' => 'mysql',
   'namespace' => 'Drupal\\mysql\\Driver\\Database\\mysql',
   'autoload' => 'core/modules/mysql/src/Driver/Database/mysql/',
 );
-$settings['config_sync_directory'] = 'sites/default/files/config_nDD7E7okRMzoBlsDMxM5DFNvH6WwFTsec0LqTiAX_3rLg3ZF4yUD73GE8dDq8JvJoDjcBggA2g/sync';
+
+$settings['config_sync_directory'] = '../config/sync';
+
+if (file_exists($app_root . '/' . $site_path . '/settings.local.php')) {
+  include $app_root . '/' . $site_path . '/settings.local.php';
+}
