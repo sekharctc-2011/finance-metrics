@@ -31,7 +31,12 @@ before_script:
 # ----------------------
 build:
   stage: build
-  image: composer:2.8
+  image: php:8.3-cli
+  before_script:
+    - apt-get update && apt-get install -y libpng-dev libjpeg-dev libfreetype6-dev git unzip
+    - docker-php-ext-configure gd --with-freetype --with-jpeg
+    - docker-php-ext-install -j$(nproc) gd
+    - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
   script:
     - composer install --no-dev --prefer-dist --optimize-autoloader
   artifacts:
@@ -52,6 +57,11 @@ build:
 test:
   stage: test
   image: php:8.3-cli
+  before_script:
+    - apt-get update && apt-get install -y libpng-dev libjpeg-dev libfreetype6-dev
+    - docker-php-ext-configure gd --with-freetype --with-jpeg
+    - docker-php-ext-install -j$(nproc) gd
+    - php -m | grep gd   # verify GD is installed
   script:
     - echo "Running PHP unit tests..."
     - ./vendor/bin/phpunit || echo "Unit tests failed but deployment will continue"
