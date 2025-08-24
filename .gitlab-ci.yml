@@ -94,34 +94,34 @@ deploy:
 
     # Copy release to EC2
     - scp ${RELEASE}.tar.gz $SSH_USER@$SSH_HOST:/tmp/
+    - |
+      # Extract and set up release on EC2
+      ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
+        set -e
+        TMP_FILE="/tmp/${RELEASE}.tar.gz"
+        RELEASE_DIR="$RELEASES_DIR/$RELEASE"
 
-    # Extract and set up release on EC2
-    - ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
-set -e
-TMP_FILE="/tmp/${RELEASE}.tar.gz"
-RELEASE_DIR="$RELEASES_DIR/$RELEASE"
+        mkdir -p $RELEASE_DIR
+        tar -xzf $TMP_FILE -C $RELEASE_DIR
+        rm $TMP_FILE
 
-mkdir -p $RELEASE_DIR
-tar -xzf $TMP_FILE -C $RELEASE_DIR
-rm $TMP_FILE
+        # Link shared directories/files
+        ln -sfn $SHARED_DIR/files $RELEASE_DIR/web/sites/default/files
+        ln -sfn $SHARED_DIR/settings/settings.php $RELEASE_DIR/web/sites/default/settings.php
 
-# Link shared directories/files
-ln -sfn $SHARED_DIR/files $RELEASE_DIR/web/sites/default/files
-ln -sfn $SHARED_DIR/settings/settings.php $RELEASE_DIR/web/sites/default/settings.php
+        # Update current symlink
+        ln -sfn $RELEASE_DIR $CURRENT_LINK
 
-# Update current symlink
-ln -sfn $RELEASE_DIR $CURRENT_LINK
+        # Run Drush commands inside web/
+        cd $CURRENT_LINK/web
+        ./vendor/bin/drush updb -y
+        ./vendor/bin/drush cim -y
+        ./vendor/bin/drush cr
 
-# Run Drush commands inside web/
-cd $CURRENT_LINK/web
-./vendor/bin/drush updb -y
-./vendor/bin/drush cim -y
-./vendor/bin/drush cr
-
-# Cleanup old releases
-cd $RELEASES_DIR
-ls -1dt release-* | tail -n +$KEEP_RELEASES | xargs -r rm -rf
-ENDSSH
+        # Cleanup old releases
+        cd $RELEASES_DIR
+        ls -1dt release-* | tail -n +$KEEP_RELEASES | xargs -r rm -rf
+      ENDSSH
 
 # ----------------------
 # Rollback Stage (manual + protected)
@@ -134,17 +134,18 @@ rollback:
       when: manual
   protected: true
   script:
-    - echo "Rolling back to previous release"
-    - ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
-set -e
-cd $RELEASES_DIR
-RELEASES=( $(ls -1dt release-*) )
-if [ "${#RELEASES[@]}" -lt 2 ]; then
-  echo "No previous release to rollback to!"
-  exit 1
-fi
-PREV_RELEASE="${RELEASES[1]}"
-ln -sfn $RELEASES_DIR/$PREV_RELEASE $CURRENT_LINK
-cd $CURRENT_LINK/web
-./vendor/bin/drush cr
-ENDSSH
+    - |
+      echo "Rolling back to previous release"
+      ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
+        set -e
+        cd $RELEASES_DIR
+        RELEASES=( $(ls -1dt release-*) )
+        if [ "${#RELEASES[@]}" -lt 2 ]; then
+          echo "No previous release to rollback to!"
+          exit 1
+        fi
+        PREV_RELEASE="${RELEASES[1]}"
+        ln -sfn $RELEASES_DIR/$PREV_RELEASE $CURRENT_LINK
+        cd $CURRENT_LINK/web
+        ./vendor/bin/drush cr
+      ENDSSH
