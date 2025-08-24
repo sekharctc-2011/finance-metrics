@@ -99,6 +99,7 @@ package:
 # ----------------------
 deploy:
   stage: deploy
+  image: ruby:3.1
   when: manual
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
