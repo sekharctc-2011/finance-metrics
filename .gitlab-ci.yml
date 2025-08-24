@@ -76,7 +76,12 @@ test:
 # ----------------------
 package:
   stage: package
+  image: ruby:3.1
+  before_script:
+    - apt-get update -y
+    - apt-get install -y openssh-client bash tar
   script:
+    - echo "Packaging artifacts..."
     - TIMESTAMP=$(date +%Y%m%d-%H%M%S)
     - RELEASE="release-$TIMESTAMP"
     - mkdir -p $RELEASE
