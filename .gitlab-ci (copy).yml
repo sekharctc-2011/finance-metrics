@@ -13,17 +13,18 @@ variables:
   RELEASES_DIR: "/var/www/finance-metrics/releases"
   CURRENT_LINK: "/var/www/finance-metrics/current"
   SHARED_DIR: "/var/www/finance-metrics/shared"
-  KEEP_RELEASES: "3"
+  KEEP_RELEASES: "5"
 
 # ----------------------
 # Setup SSH for EC2
 # ----------------------
 before_script:
-  - apk add --no-cache openssh-client bash
+  - apk add --no-cache openssh-client bash tar
   - mkdir -p ~/.ssh
   - echo "$EC2_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
   - chmod 600 ~/.ssh/id_rsa
-  - if [ -n "$SSH_KNOWN_HOSTS" ]; then echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts; chmod 644 ~/.ssh/known_hosts; fi
+  - echo "$SSH_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+  - chmod 644 ~/.ssh/known_hosts
 
 # ----------------------
 # Build Stage
@@ -41,6 +42,7 @@ build:
       - web/modules/custom/
       - web/themes/contrib/
       - web/themes/custom/
+      - web/libraries/
   only:
     - branches
 
@@ -49,7 +51,7 @@ build:
 # ----------------------
 test:
   stage: test
-  image: php:8.1-cli
+  image: php:8.3-cli
   script:
     - echo "Running PHP unit tests..."
     - ./vendor/bin/phpunit || echo "Unit tests failed but deployment will continue"
@@ -79,7 +81,7 @@ deploy:
   stage: deploy
   when: manual
   rules:
-    - if: '$CI_COMMIT_BRANCH == "production"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
   protected: true
   environment:
@@ -96,11 +98,9 @@ deploy:
     # Extract and set up release on EC2
     - ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
       set -e
-      RELEASE="$RELEASE"
       TMP_FILE="/tmp/${RELEASE}.tar.gz"
       RELEASE_DIR="$RELEASES_DIR/$RELEASE"
 
-      # Extract release
       mkdir -p $RELEASE_DIR
       tar -xzf $TMP_FILE -C $RELEASE_DIR
       rm $TMP_FILE
@@ -114,9 +114,9 @@ deploy:
 
       # Run Drush commands inside web/
       cd $CURRENT_LINK/web
-      php ../vendor/bin/drush cr
-      php ../vendor/bin/drush updb -y
-      php ../vendor/bin/drush cim -y
+      ./vendor/bin/drush updb -y
+      ./vendor/bin/drush cim -y
+      ./vendor/bin/drush cr
 
       # Cleanup old releases
       cd $RELEASES_DIR
@@ -130,7 +130,7 @@ rollback:
   stage: rollback
   when: manual
   rules:
-    - if: '$CI_COMMIT_BRANCH == "production"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
   protected: true
   script:
@@ -146,5 +146,5 @@ rollback:
       PREV_RELEASE="${RELEASES[1]}"
       ln -sfn $RELEASES_DIR/$PREV_RELEASE $CURRENT_LINK
       cd $CURRENT_LINK/web
-      php ../vendor/bin/drush cr
+      ./vendor/bin/drush cr
     ENDSSH
