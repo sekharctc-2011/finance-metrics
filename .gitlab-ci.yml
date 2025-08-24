@@ -15,6 +15,5 @@ ssh_test:
     - echo "Testing SSH connection..."
     - ssh -o StrictHostKeyChecking=yes $SSH_USER@$SSH_HOST "echo 'SSH connection successful!'"
   rules:
-    - if: '$CI_COMMIT_BRANCH == "production"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
-  protected: true
