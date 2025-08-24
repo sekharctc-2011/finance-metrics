@@ -31,14 +31,20 @@ before_script:
 # ----------------------
 build:
   stage: build
-  image: composer:2.8
+  image: php:8.3-cli
+  before_script:
+    - apt-get update && apt-get install -y libpng-dev libjpeg-dev libfreetype6-dev git unzip
+    - docker-php-ext-configure gd --with-freetype --with-jpeg
+    - docker-php-ext-install -j$(nproc) gd
+    - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
   script:
-    - composer install --no-dev --prefer-dist --optimize-autoloader
+    - composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-progress
   artifacts:
     paths:
       - vendor/
       - web/
       - composer.lock
+      - composer.json
     expire_in: 1h
   only:
     - branches
@@ -50,14 +56,13 @@ test:
   stage: test
   image: php:8.3-cli
   before_script:
-    - apt-get update && apt-get install -y libpng-dev libjpeg-dev libfreetype6-dev unzip git curl
-    - docker-php-ext-configure gd --with-freetype --with-jpeg
-    - docker-php-ext-install -j$(nproc) gd
+    - apt-get update && apt-get install -y unzip git libpng-dev
+    - docker-php-ext-install gd
     - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
-    - composer install --prefer-dist --optimize-autoloader
   script:
+    - composer install --prefer-dist --no-interaction --no-progress
     - echo "Running PHP unit tests..."
-    - ./vendor/bin/phpunit || echo "Unit tests failed but deployment will continue"
+    - ./vendor/bin/phpunit --configuration core/phpunit.xml.dist || echo "Unit tests failed but deployment will continue"
     - echo "Checking Drupal coding standards..."
     - ./vendor/bin/phpcs --standard=Drupal --extensions=php,module,inc,install,test,profile,theme,css,info,txt,md,yml \
         --ignore=bootstrap,node_modules,bower_components,vendor,dist,*.min.css,*.min.js \
@@ -94,7 +99,7 @@ deploy:
       when: manual
   environment:
     name: production
-    url: https://yourdomain.com
+    url: https://financemetrics.com
   script:
     - TIMESTAMP=$(date +%Y%m%d-%H%M%S)
     - RELEASE="release-$TIMESTAMP"
