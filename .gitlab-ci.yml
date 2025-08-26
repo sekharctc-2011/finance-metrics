@@ -91,6 +91,7 @@ package:
   artifacts:
     paths:
       - release-*.tar.gz
+    expire_in: 1 week
   dependencies:
     - build
 
@@ -117,16 +118,16 @@ deploy:
     - ssh-keyscan -H $SSH_HOST >> ~/.ssh/known_hosts
   script:
     - TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-    - RELEASE="release-$TIMESTAMP"
+    - RELEASE=$(ls release-*.tar.gz)  # Use the artifact name
     - echo "Deploying $RELEASE to EC2"
 
     # Copy release to EC2
-    - scp ${RELEASE}.tar.gz $SSH_USER@$SSH_HOST:/tmp/
+    - scp $RELEASE $SSH_USER@$SSH_HOST:/tmp/
     - |
       # Extract and set up release on EC2
       ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
         set -e
-        TMP_FILE="/tmp/${RELEASE}.tar.gz"
+        TMP_FILE="/tmp/$RELEASE"
         RELEASE_DIR="$RELEASES_DIR/$RELEASE"
 
         mkdir -p $RELEASE_DIR
