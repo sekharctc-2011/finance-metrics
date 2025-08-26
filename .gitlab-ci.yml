@@ -131,16 +131,16 @@ deploy:
         TMP_FILE="/tmp/$TAR_FILE"
         RELEASE_DIR="$RELEASES_DIR/$RELEASE"
 
-        mkdir -p $RELEASE_DIR
-        tar -xzf $TMP_FILE -C $RELEASES_DIR
-        rm $TMP_FILE
+        mkdir -p "$RELEASE_DIR"
+        tar -xzf "$TMP_FILE" -C "$RELEASE_DIR"
+        rm "$TMP_FILE"
 
         # Link shared directories/files
-        ln -sfn $SHARED_DIR/files $RELEASE_DIR/web/sites/default/files
-        ln -sfn $SHARED_DIR/settings/settings.php $RELEASE_DIR/web/sites/default/settings.php
+        ln -sfn "$SHARED_DIR/files" "$RELEASE_DIR/web/sites/default/files"
+        ln -sfn "$SHARED_DIR/settings/settings.php" "$RELEASE_DIR/web/sites/default/settings.php"
 
         # Update current symlink
-        ln -sfn $RELEASE_DIR $CURRENT_LINK
+        ln -sfn "$RELEASE_DIR" "$CURRENT_LINK"
 
         # Run Drush commands inside web/
         cd $CURRENT_LINK/web
