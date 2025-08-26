@@ -117,17 +117,18 @@ deploy:
     - echo "$EC2_SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - ssh-keyscan -H $SSH_HOST >> ~/.ssh/known_hosts
   script:
-    - TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-    - RELEASE=$(ls release-*.tar.gz)  # Use the artifact name
+    #- TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+    - TAR_FILE=$(ls release-*.tar.gz) # actual tar.gz file from artifact
+    - RELEASE=$(basename $TAR_FILE .tar.gz)  # folder name without extension
     - echo "Deploying $RELEASE to EC2"
 
     # Copy release to EC2
-    - scp $RELEASE $SSH_USER@$SSH_HOST:/tmp/
+    - scp $TAR_FILE $SSH_USER@$SSH_HOST:/tmp/
     - |
       # Extract and set up release on EC2
       ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
         set -e
-        TMP_FILE="/tmp/$RELEASE"
+        TMP_FILE="/tmp/$TAR_FILE"
         RELEASE_DIR="$RELEASES_DIR/$RELEASE"
 
         mkdir -p $RELEASE_DIR
