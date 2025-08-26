@@ -98,9 +98,8 @@ package:
 # Deploy Stage (manual + protected)
 # ----------------------
 deploy:
-  stage: deploy
+  stage:deploy
   image: ruby:3.1
-  when: manual
   dependencies:
     - package
   rules:
