@@ -114,7 +114,7 @@ deploy:
     - mkdir -p ~/.ssh
     - eval $(ssh-agent -s)
     - echo "$EC2_SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
-    - ssh-keyscan -H $SSH_USER@$SSH_HOST >> ~/.ssh/known_hosts
+    - ssh-keyscan -H $SSH_HOST >> ~/.ssh/known_hosts
   script:
     - TIMESTAMP=$(date +%Y%m%d-%H%M%S)
     - RELEASE="release-$TIMESTAMP"
