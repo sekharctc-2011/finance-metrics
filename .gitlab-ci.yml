@@ -132,7 +132,7 @@ deploy:
         RELEASE_DIR="$RELEASES_DIR/$RELEASE"
 
         mkdir -p $RELEASE_DIR
-        tar -xzf $TMP_FILE -C $RELEASE_DIR
+        tar -xzf $TMP_FILE -C $RELEASES_DIR
         rm $TMP_FILE
 
         # Link shared directories/files
