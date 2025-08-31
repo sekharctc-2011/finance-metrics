@@ -120,9 +120,9 @@ deploy_prod:
   script: |
     RELEASE_NAME=$(cat RELEASE_NAME.txt)
     TAR_FILE="${RELEASE_NAME}.tar.gz"
-    echo "Deploying $RELEASE_NAME to $SSH_USER@$SSH_HOST"
+    echo "Deploying $TAR_FILE to $SSH_USER@$SSH_HOST:/tmp/"
 
-    # upload package
+    # Copy release to EC2
     scp "$TAR_FILE" "$SSH_USER@$SSH_HOST:/tmp/"
 
     # remote deploy
