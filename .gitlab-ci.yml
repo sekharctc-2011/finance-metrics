@@ -114,7 +114,7 @@ deploy_prod:
     - apt-get update -qq && apt-get install -y openssh-client rsync
     - mkdir -p ~/.ssh
     - eval "$(ssh-agent -s)"
-    - echo "$EC2_SSH_files-private_KEY" | tr -d '\r' | ssh-add -
+    - echo "$EC2_SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
   script: |
     RELEASE_NAME=$(cat RELEASE_NAME.txt)
@@ -151,8 +151,8 @@ deploy_prod:
 
       # run drush
       cd \"\$DEPLOY_DIR\"
-      $PHP_BIN ./vendor/bin/drush updb -y
-      $PHP_BIN ./vendor/bin/drush cim -y
+      # $PHP_BIN ./vendor/bin/drush updb -y
+      # $PHP_BIN ./vendor/bin/drush cim -y
       $PHP_BIN ./vendor/bin/drush cr
     "
     echo "✅ Deployment of $RELEASE_NAME completed"
