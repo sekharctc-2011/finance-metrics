@@ -111,11 +111,12 @@ deploy_prod:
     name: production
     url: https://financemetrics.com
   before_script:
-    - apt-get update -qq && apt-get install -y openssh-client rsync
+    - apk add --no-cache openssh-client bash tar
     - mkdir -p ~/.ssh
-    - eval "$(ssh-agent -s)"
-    - echo "$EC2_SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
-    - ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+    - echo "$EC2_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - echo "$SSH_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+    - chmod 644 ~/.ssh/known_hosts
   script: |
     RELEASE_NAME=$(cat RELEASE_NAME.txt)
     TAR_FILE="${RELEASE_NAME}.tar.gz"
