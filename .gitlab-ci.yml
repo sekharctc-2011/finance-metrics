@@ -111,7 +111,7 @@ deploy_prod:
     name: production
     url: https://financemetrics.com
   before_script:
-    - apk add --no-cache openssh-client bash tar
+    - apt-get update && apt-get install -y openssh-client rsync bash tar
     - mkdir -p ~/.ssh
     - echo "$EC2_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
     - chmod 600 ~/.ssh/id_rsa
