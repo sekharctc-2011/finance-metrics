@@ -892,7 +892,7 @@ $settings['migrate_node_migrate_type_classic'] = FALSE;
 # if (file_exists($app_root . '/' . $site_path . '/settings.local.php')) {
 #   include $app_root . '/' . $site_path . '/settings.local.php';
 # }
-$databases['default']['default'] = array (
+/*$databases['default']['default'] = array (
   'database' => 'drupal10',
   'username' => 'drupal10',
   'password' => 'Sekhar@40270',
@@ -903,17 +903,17 @@ $databases['default']['default'] = array (
   'driver' => 'mysql',
   'namespace' => 'Drupal\\mysql\\Driver\\Database\\mysql',
   'autoload' => 'core/modules/mysql/src/Driver/Database/mysql/',
-);
+);*/
 
 $settings['config_sync_directory'] = '../config/sync';
 
 /**
  * For shared settings.php file
  */
-if (file_exists(__DIR__ . '/../../shared/settings.php')) {
+/*if (file_exists(__DIR__ . '/../../shared/settings.php')) {
   include __DIR__ . '/../../shared/settings.php';
 }
-
+*/
 
 if (file_exists($app_root . '/' . $site_path . '/settings.local.php')) {
   include $app_root . '/' . $site_path . '/settings.local.php';
