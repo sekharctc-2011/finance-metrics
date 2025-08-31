@@ -3,28 +3,14 @@ stages:
   - test
   - package
   - deploy
-  - rollback
 
 # ----------------------
 # Global variables
 # ----------------------
 variables:
-  APP_NAME: "finance-metrics"
-  RELEASES_DIR: "/var/www/finance-metrics/releases"
-  CURRENT_LINK: "/var/www/finance-metrics/current"
-  SHARED_DIR: "/var/www/finance-metrics/shared"
-  KEEP_RELEASES: "5"
-
-# ----------------------
-# Setup SSH for EC2
-# ----------------------
-before_script:
-  - apk add --no-cache openssh-client bash tar
-  - mkdir -p ~/.ssh
-  - echo "$EC2_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
-  - chmod 600 ~/.ssh/id_rsa
-  - echo "$SSH_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
-  - chmod 644 ~/.ssh/known_hosts
+  DEPLOY_DIR: "/var/www/finance-metrics/app"     # deploy target on server
+  SHARED_DIR: "/var/www/finance-metrics/shared"  # shared files outside repo
+  PHP_BIN: "php8.3"                              # adjust to server’s CLI PHP
 
 # ----------------------
 # Build Stage
@@ -35,22 +21,23 @@ build:
   before_script:
     - apt-get update && apt-get install -y libpng-dev libjpeg-dev libfreetype6-dev git unzip
     - docker-php-ext-configure gd --with-freetype --with-jpeg
-    - docker-php-ext-install -j$(nproc) gd
+    - docker-php-ext-install -j"$(nproc)" gd
     - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
   script:
     - composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-progress
   artifacts:
     paths:
-      - vendor/
       - web/
-      - composer.lock
+      - vendor/
       - composer.json
-    expire_in: 1h
+      - composer.lock
+    expire_in: 1 week
   only:
     - branches
+    - tags
 
 # ----------------------
-# Test Stage (optional fail)
+# Test Stage (non-blocking)
 # ----------------------
 test:
   stage: test
@@ -59,122 +46,113 @@ test:
     - apt-get update && apt-get install -y unzip git libpng-dev
     - docker-php-ext-install gd
     - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
-  script:
     - composer install --prefer-dist --no-interaction --no-progress
-    - echo "Running PHP unit tests..."
-    - ./vendor/bin/phpunit --configuration core/phpunit.xml.dist || echo "Unit tests failed but deployment will continue"
+  script:
+    - echo "Running PHPUnit..."
+    - ./vendor/bin/phpunit --configuration core/phpunit.xml.dist || echo "Unit tests failed (ignored)"
     - echo "Checking Drupal coding standards..."
     - ./vendor/bin/phpcs --standard=Drupal --extensions=php,module,inc,install,test,profile,theme,css,info,txt,md,yml \
         --ignore=bootstrap,node_modules,bower_components,vendor,dist,*.min.css,*.min.js \
-        ./web/modules/custom || echo "Coding standards failed but deployment will continue"
+        ./web/modules/custom || echo "Coding standards failed (ignored)"
   allow_failure: true
   dependencies:
     - build
+  only:
+    - branches
+    - tags
 
 # ----------------------
 # Package Stage
 # ----------------------
 package:
   stage: package
-  image: ruby:3.1
+  image: debian:bookworm-slim
   before_script:
-    - apt-get update -y
-    - apt-get install -y openssh-client bash tar
-  script:
-    - echo "Packaging artifacts..."
-    - apt-get update && apt-get install -y rsync
-    - TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-    - RELEASE="release-$TIMESTAMP"
-    - mkdir -p $RELEASE
-    - rsync -av --exclude=".git" --exclude=".gitlab-ci.yml" --exclude="web/sites/*/files" . $RELEASE/
-    - tar -czf ${RELEASE}.tar.gz -C $RELEASE .
+    - apt-get update -y && apt-get install -y tar rsync
+  script: |
+    if [ -n "$CI_COMMIT_TAG" ]; then
+      RELEASE_NAME="$CI_COMMIT_TAG"
+    else
+      RELEASE_NAME="release-$(date +%Y%m%d-%H%M%S)"
+    fi
+    echo "Packaging $RELEASE_NAME"
+    mkdir -p "$RELEASE_NAME"
+    rsync -a \
+      --exclude ".git" \
+      --exclude ".gitlab-ci.yml" \
+      --exclude "web/sites/*/files" \
+      ./ "$RELEASE_NAME/"
+    tar -czf "${RELEASE_NAME}.tar.gz" -C "$RELEASE_NAME" .
+    echo "$RELEASE_NAME" > RELEASE_NAME.txt
   artifacts:
     paths:
-      - release-*.tar.gz
+      - "*.tar.gz"
+      - RELEASE_NAME.txt
     expire_in: 1 week
   dependencies:
     - build
+  only:
+    - branches
+    - tags
 
 # ----------------------
-# Deploy Stage (manual + protected)
+# Deploy Stage (manual, only for tags)
 # ----------------------
-deploy:
+deploy_prod:
   stage: deploy
-  image: ruby:3.1
-  dependencies:
-    - package
+  image: debian:bookworm-slim
+  needs:
+    - job: package
+      artifacts: true
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_TAG'
       when: manual
   environment:
     name: production
     url: https://financemetrics.com
   before_script:
-    - apt-get update -qq
-    - apt-get install -y openssh-client bash tar
+    - apt-get update -qq && apt-get install -y openssh-client rsync
     - mkdir -p ~/.ssh
-    - eval $(ssh-agent -s)
-    - echo "$EC2_SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
-    - ssh-keyscan -H $SSH_HOST >> ~/.ssh/known_hosts
-  script:
-    #- TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-    - TAR_FILE=$(ls release-*.tar.gz) # actual tar.gz file from artifact
-    - RELEASE=$(basename $TAR_FILE .tar.gz)  # folder name without extension
-    - echo "Deploying $RELEASE to EC2"
+    - eval "$(ssh-agent -s)"
+    - echo "$EC2_SSH_files-private_KEY" | tr -d '\r' | ssh-add -
+    - ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+  script: |
+    RELEASE_NAME=$(cat RELEASE_NAME.txt)
+    TAR_FILE="${RELEASE_NAME}.tar.gz"
+    echo "Deploying $RELEASE_NAME to $SSH_USER@$SSH_HOST"
 
-    # Copy release to EC2
-    - scp $TAR_FILE $SSH_USER@$SSH_HOST:/tmp/
-    - |
-      # Extract and set up release on EC2
-      ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
-        set -e
-        TMP_FILE="/tmp/$TAR_FILE"
-        RELEASE_DIR="$RELEASES_DIR/$RELEASE"
+    # upload package
+    scp "$TAR_FILE" "$SSH_USER@$SSH_HOST:/tmp/"
 
-        mkdir -p "$RELEASE_DIR"
-        tar -xzf "$TMP_FILE" -C "$RELEASE_DIR"
-        rm "$TMP_FILE"
+    # remote deploy
+    ssh "$SSH_USER@$SSH_HOST" bash -euxo pipefail -c "
+      TMP_TAR=/tmp/${TAR_FILE}
+      DEPLOY_DIR=\"$DEPLOY_DIR\"
+      SHARED_DIR=\"$SHARED_DIR\"
 
-        # Link shared directories/files
-        ln -sfn "$SHARED_DIR/files" "$RELEASE_DIR/web/sites/default/files"
-        ln -sfn "$SHARED_DIR/settings/settings.php" "$RELEASE_DIR/web/sites/default/settings.php"
+      # prepare dirs
+      sudo mkdir -p \"\$DEPLOY_DIR\" \"\$SHARED_DIR\"/files \"\$SHARED_DIR\"/files-private \"\$SHARED_DIR\"/config
+      sudo chown -R \$USER:\$USER \"\$DEPLOY_DIR\" \"\$SHARED_DIR\"
 
-        # Update current symlink
-        ln -sfn "$RELEASE_DIR" "$CURRENT_LINK"
+      # clean old deploy
+      rm -rf \"\$DEPLOY_DIR\"/*
+      mkdir -p \"\$DEPLOY_DIR\"
 
-        # Run Drush commands inside web/
-        cd $CURRENT_LINK/web
-        #./vendor/bin/drush updb -y
-        #./vendor/bin/drush cim -y
-        #./vendor/bin/drush cr
+      # extract release
+      tar -xzf \"\$TMP_TAR\" -C \"\$DEPLOY_DIR\"
+      rm -f \"\$TMP_TAR\"
 
-        # Cleanup old releases
-        cd $RELEASES_DIR
-        ls -1dt release-* | tail -n +$KEEP_RELEASES | xargs -r rm -rf
-      ENDSSH
+      # link shared resources
+      ln -sfn \"\$SHARED_DIR/settings.php\" \"\$DEPLOY_DIR/web/sites/default/settings.php\"
+      ln -sfn \"\$SHARED_DIR/files\"       \"\$DEPLOY_DIR/web/sites/default/files\"
+      ln -sfn \"\$SHARED_DIR/files-private\"     \"\$DEPLOY_DIR/web/sites/default/files-private\"
 
-# ----------------------
-# Rollback Stage (manual + protected)
-# ----------------------
-rollback:
-  stage: rollback
-  when: manual
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-      when: manual
-  script:
-    - |
-      echo "Rolling back to previous release"
-      ssh $SSH_USER@$SSH_HOST bash -s <<'ENDSSH'
-        set -e
-        cd $RELEASES_DIR
-        RELEASES=( $(ls -1dt release-*) )
-        if [ "${#RELEASES[@]}" -lt 2 ]; then
-          echo "No previous release to rollback to!"
-          exit 1
-        fi
-        PREV_RELEASE="${RELEASES[1]}"
-        ln -sfn $RELEASES_DIR/$PREV_RELEASE $CURRENT_LINK
-        cd $CURRENT_LINK/web
-        ./vendor/bin/drush cr
-      ENDSSH
+      chmod -R u+rwX,go+rX \"\$SHARED_DIR/files\"
+
+      # run drush
+      cd \"\$DEPLOY_DIR\"
+      $PHP_BIN ./vendor/bin/drush updb -y
+      $PHP_BIN ./vendor/bin/drush cim -y
+      $PHP_BIN ./vendor/bin/drush cr
+    "
+    echo "✅ Deployment of $RELEASE_NAME completed"
